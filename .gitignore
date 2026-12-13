@@ -17,6 +17,7 @@ data/
 .DS_Store
 .vscode/
 .idea/
+test.py
 
 # Logs
 *.log

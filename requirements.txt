@@ -3,3 +3,4 @@ langchain-nvidia-ai-endpoints
 chromadb
 python-dotenv
 pymupdf
+langchain-text-splitters
