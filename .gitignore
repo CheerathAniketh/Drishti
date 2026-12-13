@@ -1,1 +1,23 @@
+# Environment
 .env
+
+# Python
+__pycache__/
+*.pyc
+venv/
+*.egg-info/
+
+# Chroma vector store (local persistence, don't commit)
+drishti_db/
+
+# Data (raw docs — keep private/local unless you want a sample subset tracked)
+data/
+
+# OS/editor cruft
+.DS_Store
+.vscode/
+.idea/
+
+# Logs
+*.log
+logs/

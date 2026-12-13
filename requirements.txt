@@ -1,0 +1,4 @@
+langchain
+langchain-nvidia-ai-endpoints
+chromadb
+python-dotenv
