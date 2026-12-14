@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Drishti</title>
+<style>
+  body {
+    font-family: system-ui, sans-serif;
+    max-width: 700px;
+    margin: 40px auto;
+    background: #111;
+    color: #eee;
+  }
+  h1 { font-weight: 600; }
+  #chat {
+    border: 1px solid #333;
+    border-radius: 8px;
+    padding: 16px;
+    min-height: 300px;
+    max-height: 500px;
+    overflow-y: auto;
+    margin-bottom: 16px;
+  }
+  .msg { margin-bottom: 16px; }
+  .question { color: #7dd3fc; font-weight: 600; }
+  .answer { white-space: pre-wrap; margin-top: 4px; }
+  .sources { color: #888; font-size: 0.85em; margin-top: 6px; }
+  .meta { color: #666; font-size: 0.75em; }
+  #inputRow { display: flex; gap: 8px; }
+  #question {
+    flex: 1;
+    padding: 10px;
+    border-radius: 6px;
+    border: 1px solid #444;
+    background: #1a1a1a;
+    color: #eee;
+  }
+  button {
+    padding: 10px 20px;
+    border-radius: 6px;
+    border: none;
+    background: #7dd3fc;
+    color: #111;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+</style>
+</head>
+<body>
+
+<h1>Drishti</h1>
+<p style="color:#888;">Document AI — ask a question about the loaded document.</p>
+
+<div id="chat"></div>
+
+<div id="inputRow">
+  <input id="question" type="text" placeholder="Ask a question..." />
+  <button id="askBtn" onclick="ask()">Ask</button>
+</div>
+
+<script>
+  const chat = document.getElementById("chat");
+  const input = document.getElementById("question");
+  const btn = document.getElementById("askBtn");
+
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") ask();
+  });
+
+  async function ask() {
+    const question = input.value.trim();
+    if (!question) return;
+
+    btn.disabled = true;
+    btn.textContent = "Thinking...";
+
+    const msgDiv = document.createElement("div");
+    msgDiv.className = "msg";
+    msgDiv.innerHTML = `<div class="question">You: ${question}</div><div class="answer">...</div>`;
+    chat.appendChild(msgDiv);
+    chat.scrollTop = chat.scrollHeight;
+
+    input.value = "";
+
+    try {
+      const res = await fetch("/query", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        msgDiv.querySelector(".answer").textContent = "Error: " + (err.detail || res.statusText);
+      } else {
+        const data = await res.json();
+        msgDiv.querySelector(".answer").textContent = data.answer;
+        const metaDiv = document.createElement("div");
+        metaDiv.innerHTML = `
+          <div class="sources">Sources: pages ${data.sources.join(", ")}</div>
+          <div class="meta">retrieval ${data.retrieval_time}s · generation ${data.generation_time}s</div>
+        `;
+        msgDiv.appendChild(metaDiv);
+      }
+    } catch (e) {
+      msgDiv.querySelector(".answer").textContent = "Request failed: " + e.message;
+    }
+
+    btn.disabled = false;
+    btn.textContent = "Ask";
+    chat.scrollTop = chat.scrollHeight;
+  }
+</script>
+
+</body>
+</html>
