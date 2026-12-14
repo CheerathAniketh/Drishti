@@ -1,14 +1,7 @@
-from langchain_groq import ChatGroq
+from generation.llm_client import get_llm
 
-from config import GROQ_API_KEY, GENERATION_MODEL
+llm = get_llm()
 
-llm = ChatGroq(
-    model=GENERATION_MODEL,
-    api_key=GROQ_API_KEY,
-    temperature=0.2,  # low — we want grounded answers, not creative ones
-    top_p=0.9,
-    max_tokens=1024,
-)
 
 SYSTEM_PROMPT = """You are Drishti, a document question-answering assistant.
 Answer the user's question using ONLY the provided context chunks below.
