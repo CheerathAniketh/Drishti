@@ -1,10 +1,10 @@
-from langchain_nvidia_ai_endpoints import ChatNVIDIA
+from langchain_groq import ChatGroq
 
-from config import NVIDIA_API_KEY, GENERATION_MODEL
+from config import GROQ_API_KEY, GENERATION_MODEL
 
-llm = ChatNVIDIA(
+llm = ChatGroq(
     model=GENERATION_MODEL,
-    api_key=NVIDIA_API_KEY,
+    api_key=GROQ_API_KEY,
     temperature=0.2,  # low — we want grounded answers, not creative ones
     top_p=0.9,
     max_tokens=1024,
