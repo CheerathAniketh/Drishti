@@ -22,7 +22,7 @@ Query:   question -> embed -> vector search (top 20, Chroma)
          -> generate (Groq gpt-oss-120b) -> answer + page citations
 ```
 
-Parsing, embedding and reranking run on [NVIDIA NIM](https://build.nvidia.com) endpoints, generation on Groq, and the vector store (Chroma) runs locally with on-disk persistence. FastAPI serves a simple HTML frontend.
+Parsing, embedding and reranking run on [NVIDIA NIM](https://build.nvidia.com) endpoints, generation on Groq, and the vector store (Chroma) runs locally with on-disk persistence. FastAPI serves a ChatGPT-style chat UI built with plain HTML, CSS and JavaScript (no build step). It shows page-citation chips, per-answer timings, typeset formulas (KaTeX) and a retry button on errors.
 
 ## Project structure
 
@@ -31,6 +31,9 @@ Drishti/
 ├── config.py            # model names, endpoints, provider, DB path
 ├── ingest.py            # entrypoint: ingest a PDF (optional max_pages)
 ├── main.py              # FastAPI app: /query and the frontend
+├── logger.py            # per-query log (question, timings, sources) -> logs/
+├── test.py              # ask questions from the terminal, no UI
+├── requirements.txt
 ├── ingestion/
 │   ├── parse.py         # page images -> parse model -> markdown, cached per page
 │   ├── chunk.py         # markdown -> metadata-tagged chunks
@@ -40,9 +43,12 @@ Drishti/
 ├── generation/
 │   ├── generate.py      # chunks + question -> answer with citations
 │   └── llm_client.py    # the one place the LLM provider is chosen
-├── frontend/index.html
-├── eval/                # golden set scaffold (not yet populated)
-├── data/                # source PDFs and parse cache (gitignored)
+├── frontend/
+│   ├── index.html       # page layout
+│   ├── style.css        # dark chat theme
+│   └── app.js           # chat logic, markdown + formula rendering
+├── eval/                # golden-set scaffold (not yet populated)
+├── data/                # source PDFs and per-page parse cache (gitignored)
 └── drishti_db/          # Chroma persistence (gitignored)
 ```
 
@@ -108,12 +114,16 @@ uvicorn main:app --reload
 - Reranking always keeps 5 chunks, so some cited pages may be only loosely relevant.
 - The reranker's content filter can reject benign chunks. They are dropped, so a relevant page can be missing from an answer, and the fallback is slower.
 - No formal evaluation yet, only the manual tests above.
+- Each question is answered on its own: the chat UI has no conversation memory, and the API takes only the question.
+- Source chips show page numbers but not which document they come from.
+- The UI loads marked, DOMPurify and KaTeX from a CDN, so it needs an internet connection.
 - PDF only.
 
 ## Roadmap
 
 - [ ] Golden-set evaluation with a rerank on/off comparison
-- [ ] Per-document filter on `source_doc`
+- [ ] Per-document filter on `source_doc`, and document names on the source chips
+- [ ] Conversation memory (pass chat history to the API)
 - [ ] Relevance-score cutoff instead of a fixed top 5
 - [ ] Exclude known filter-rejected chunks up front, instead of the slow fallback
 - [ ] PPTX ingestion
