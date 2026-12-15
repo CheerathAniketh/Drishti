@@ -1,19 +1,17 @@
 # Drishti Document AI
 
-**Drishti** (Sanskrit for *vision*) answers questions over PDFs, including handwritten notes. It parses each page from its image, retrieves and reranks the relevant chunks, and answers with the document name and page for every source.
+**Drishti** is a document question-answering system for scanned and handwritten PDFs. It covers the full pipeline: page-level OCR, chunking, embedding, two-stage retrieval with reranking, and grounded generation that cites the document and page for every answer.
 
 ![Drishti landing page](docs/LandingPage.png)
 
 ## Highlights
 
-- **11 documents, 530 pages, 2,163 chunks** in one index: the original Transformer paper (11 pages), handwritten DBMS lab notes (47 pages), the 345-page WEF Future of Jobs Report 2027 (1,880 chunks), and 8 handwritten or slide-based course assignments (127 pages across COA, DBMS, Discrete Mathematics, IE and OS).
-- **Typically 1 to 3s per answer** in manual testing (retrieval 0.9 to 2.8s, generation 0.5 to 1.8s).
-- **Generation latency cut from 4 to 160s+ to about 1s** by moving from NVIDIA's free-tier 550B model to Groq's 120B model. Swapping providers took one config change.
-- **Every answer cites document and page**, and a question can be scoped to one document from the sidebar.
-- **Two-pass retrieval** so a 1,880-chunk report cannot crowd out small handwritten documents (see Results).
-- **Resumable ingestion**: per-page parse cache (3 retries per page), batched embedding (100 chunks per batch, 5 retries). A 502 mid-run lost nothing, and a 500 from the parse API on a handwritten page was retried successfully.
-- **28 low-content chunks filtered** before embedding (26 from the WEF report, 2 from the assignments).
-- **2 production-style bugs found and fixed**: a reranker content-filter rejection that failed whole batches, and one large document crowding out the rest of the index (both under Results).
+- **Document AI pipeline over 11 documents, 530 pages, 2,163 chunks**, including 127 handwritten or slide-based assignment pages, a 345-page report (1,880 chunks) and a research paper.
+- **OCR on handwriting.** Each page is rendered to an image and parsed by a vision-language parse model, with a per-page cache, 3 retries per page, a check for suspiciously short output, and a filter that dropped 28 low-content chunks before embedding.
+- **Two-stage retrieval.** Vector search over 20 candidates, then a dedicated reranker keeps the top 5. Cross-document search runs two passes so one large document cannot crowd out the rest.
+- **Grounded answers.** Chunks are labeled with document and page in the prompt, citations are returned as (document, page) pairs, and the model declines when the retrieved context does not contain the answer.
+- **Model comparison on latency.** Moving generation from NVIDIA's free-tier 550B model to Groq's 120B model cut generation time from 4 to 160s+ to about 1s. Provider choice is isolated to one config file and one module.
+- **Failure handling.** Resumable ingestion (batched embedding with 5 retries per batch) survived a mid-run 502 with no lost work. Two retrieval failures were diagnosed from raw responses and fixed (see Failure analysis).
 
 ## Example: Drishti vs a general-purpose chatbot
 
@@ -82,7 +80,7 @@ Drishti/
 
 ## Results
 
-Everything below is checked by hand against the source pages. It is not a benchmark.
+Verified manually against the source pages. Sample sizes are small and listed exactly.
 
 | Test | Result |
 |---|---|
@@ -96,9 +94,16 @@ Everything below is checked by hand against the source pages. It is not a benchm
 
 The two generation timings use different models.
 
-**A bug found by testing: reranker content filter.** One WEF question failed with a 422. NVIDIA's content filter rejected a single benign chunk (an appendix page), and with it the whole batch of 20. Reranking now falls back to scoring passages one at a time and drops any the API refuses. The cost is that retrieval took about 10s on that query instead of 1 to 2s, and only when the filter fires.
+## Failure analysis
 
-**A finding from testing: one big document dominates open search.** The WEF report holds 1,880 of 2,163 chunks. Asking the half-adder question across all documents returned five WEF chunks and no answer, because the handwritten slide never reached the top 20. Scoping to the right document answered correctly. The two-pass search above fixed this question. It is one question, so treat it as a fix for a known failure, not proof that cross-document ranking is solved.
+**1. Reranker rejected whole batches (HTTP 422).**
+*Symptom:* a WEF question returned a 502 after retries. *Diagnosis:* the logs only showed the status line, so the request was replayed outside the server and the response body read: "input rejected by content safety screening". Testing passages one at a time isolated a single benign appendix page as the trigger, and the batch failed as a unit. *Fix:* on a 422, the reranker scores passages individually in parallel and drops the ones the API refuses. *Cost:* about 10s retrieval on affected queries instead of 1 to 2s. *Remaining gap:* the dropped page cannot contribute to the answer.
+
+**2. One large document crowded out the index.**
+*Symptom:* a question about a handwritten COA slide, searched across all documents, returned five chunks from the 345-page report and no answer. *Diagnosis:* the report holds 1,880 of 2,163 chunks, and OCR noise in handwritten text moves it further from clean query embeddings. Scoping to the right document answered correctly, which ruled out the OCR and the generation step. *Fix:* two-pass candidate search (top 10 overall plus top 10 excluding the large document), merged before reranking. *Remaining gap:* verified on one question, and the large document is excluded by file name.
+
+**3. Handwriting OCR errors on logic notation (observed, not fixed).**
+On a discrete mathematics page the parser read `&` as `l`, `>` as `7` and `F` as `T`, which can invert a truth-value statement. Ordinary prose degrades gracefully ("address" read as "addus" still retrieves), but symbols do not. Mitigation options are a second parse pass for symbol-heavy pages and a correctness check against the page image.
 
 ## Setup
 
@@ -141,24 +146,17 @@ uvicorn main:app --reload
 
 ## Known limitations
 
-- Handwriting OCR makes letter-level mistakes. Examples seen: "address" read as "addus", `&` read as "l", `>` read as "7", and `F` read as `T` on a logic page. Logical symbols are the most fragile.
-- Diagrams and charts are extracted as flat text labels, not as structure. Chart and table pages in the WEF report have not been checked systematically.
-- Cross-document ranking has been tested on a handful of questions, not systematically. Scoping to one document is the reliable path.
-- The two-pass search excludes one large document by its hardcoded file name (`BIG_DOC` in `retrieval/retrieve.py`).
-- Reranking always keeps 5 chunks, so some cited pages may be only loosely relevant.
-- The reranker's content filter can reject benign chunks. They are dropped, so a relevant page can be missing from an answer, and the fallback is slower.
-- No formal evaluation yet, only the manual tests above.
-- Each question is answered on its own: the chat UI has no conversation memory, and the API takes only the question and an optional document.
-- Friendly document names in the sidebar come from a map in `frontend/app.js`. A new PDF still appears, with a name cleaned up from its file name.
-- The UI loads marked, DOMPurify and KaTeX from a CDN, so it needs an internet connection.
-- PDF only.
+- **Handwriting OCR is imperfect**, and logical and mathematical symbols are the most fragile.
+- **Diagrams and charts are extracted as flat text**, not as structure.
+- **No relevance cutoff.** Reranking always keeps the top 5 chunks, so some citations can be loosely relevant.
+- **Retrieval quality is validated manually**, on a small set of questions checked against source pages. There is no labeled eval set yet.
+- **Stateless queries.** No conversation memory.
 
 ## Roadmap
 
-- [ ] Golden-set evaluation (`eval/`), with a rerank on/off comparison and a systematic cross-document test
-- [ ] Conversation memory (pass chat history to the API)
-- [ ] Relevance-score cutoff instead of a fixed top 5
-- [ ] Exclude large documents from the first search pass by chunk count, instead of a hardcoded name
-- [ ] Route a question to the likely document automatically
-- [ ] Exclude known filter-rejected chunks up front, instead of the slow fallback
-- [ ] PPTX ingestion
+- Labeled evaluation set with retrieval metrics (hit rate, MRR) and rerank on/off comparison (`eval/`)
+- Hybrid search (BM25 plus vector) alongside the dense search
+- Relevance-score cutoff in place of a fixed top 5
+- Document routing, and chunk-count-based handling of large documents in place of the hardcoded exclusion
+- Second-pass parsing for symbol-heavy handwritten pages
+- Conversation memory
