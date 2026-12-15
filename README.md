@@ -4,7 +4,7 @@
 
 ## Highlights
 
-- **3 documents, 1,980 chunks** in one index: a research paper, handwritten DBMS notes, and the 345-page WEF Future of Jobs Report 2027 (1,880 chunks).
+- **3 documents, 1,980 chunks** in one index: the original Transformer paper ("Attention Is All You Need"), handwritten DBMS notes, and the 345-page WEF Future of Jobs Report 2027 (1,880 chunks).
 - **About 2 to 4s end to end**: retrieval 1.1 to 2.7s, generation 0.5 to 1.8s.
 - **Generation latency cut from 4 to 160s+ to about 1s** by moving from NVIDIA's free-tier 550B model to Groq's 120B model. Swapping providers took one config change.
 - **15 of 15 hand-checked questions answered correctly** across the three documents, including out-of-scope refusals and cross-document traps (one bug found by testing and fixed, see Results).
