@@ -20,13 +20,17 @@ Same question: *How many half adders does an n-bit binary incrementer need?*
 
 ChatGPT answers n − 1. Drishti answers n and cites the course slide (`COA_2.pdf`, p. 5).
 
-| ChatGPT | Drishti |
-|---|---|
-| ![ChatGPT answer](docs/ChatGPT.png) | ![Drishti answer](docs/Drishti.png) |
+**ChatGPT**
+
+<img src="docs/ChatGPT.png" width="650" alt="ChatGPT answer">
+
+**Drishti**
+
+<img src="docs/Drishti.png" width="650" alt="Drishti answer">
 
 The handwritten source page states: "An n-bit binary incrementer requires n half adders."
 
-![Handwritten source page, COA_2.pdf page 5](docs/Notes.png)
+<img src="docs/Notes.png" width="450" alt="Handwritten source page, COA_2.pdf page 5">
 
 n − 1 is a valid count for some circuit designs (the least significant bit can use a NOT gate). This is not a claim that ChatGPT is wrong in general. It shows that Drishti answers from the loaded course material and shows where the answer came from.
 
