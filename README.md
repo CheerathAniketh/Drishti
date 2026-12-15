@@ -6,13 +6,14 @@
 
 ## Highlights
 
-- **11 documents, 2,163 chunks** in one index: the original Transformer paper ("Attention Is All You Need"), handwritten DBMS lab notes, the 345-page WEF Future of Jobs Report 2027 (1,880 chunks), and 8 handwritten or slide-based course assignments (COA, DBMS, Discrete Mathematics, IE, OS).
-- **About 1 to 4s end to end**: retrieval 0.9 to 2.8s, generation 0.5 to 1.8s.
+- **11 documents, 2,163 chunks** in one index: the original Transformer paper, handwritten DBMS lab notes (47 pages), the 345-page WEF Future of Jobs Report 2027 (1,880 chunks), and 8 handwritten or slide-based course assignments (127 pages across COA, DBMS, Discrete Mathematics, IE and OS).
+- **Typically 1 to 3s per answer** in manual testing (retrieval 0.9 to 2.8s, generation 0.5 to 1.8s).
 - **Generation latency cut from 4 to 160s+ to about 1s** by moving from NVIDIA's free-tier 550B model to Groq's 120B model. Swapping providers took one config change.
-- **Answers cite the document and page**, and a question can be scoped to one document from the sidebar.
+- **Every answer cites document and page**, and a question can be scoped to one document from the sidebar.
 - **Two-pass retrieval** so a 1,880-chunk report cannot crowd out small handwritten documents (see Results).
 - **Resumable ingestion**: per-page parse cache (3 retries per page), batched embedding (100 chunks per batch, 5 retries). A 502 mid-run lost nothing, and a 500 from the parse API on a handwritten page was retried successfully.
 - **28 low-content chunks filtered** before embedding (26 from the WEF report, 2 from the assignments).
+- **2 production-style bugs found and fixed**: a reranker content-filter rejection that failed whole batches, and one large document crowding out the rest of the index (both under Results).
 
 ## Example: Drishti vs a general-purpose chatbot
 
