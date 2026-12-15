@@ -6,7 +6,7 @@
 
 ## Highlights
 
-- **11 documents, 2,163 chunks** in one index: the original Transformer paper, handwritten DBMS lab notes (47 pages), the 345-page WEF Future of Jobs Report 2027 (1,880 chunks), and 8 handwritten or slide-based course assignments (127 pages across COA, DBMS, Discrete Mathematics, IE and OS).
+- **11 documents, 530 pages, 2,163 chunks** in one index: the original Transformer paper (11 pages), handwritten DBMS lab notes (47 pages), the 345-page WEF Future of Jobs Report 2027 (1,880 chunks), and 8 handwritten or slide-based course assignments (127 pages across COA, DBMS, Discrete Mathematics, IE and OS).
 - **Typically 1 to 3s per answer** in manual testing (retrieval 0.9 to 2.8s, generation 0.5 to 1.8s).
 - **Generation latency cut from 4 to 160s+ to about 1s** by moving from NVIDIA's free-tier 550B model to Groq's 120B model. Swapping providers took one config change.
 - **Every answer cites document and page**, and a question can be scoped to one document from the sidebar.
