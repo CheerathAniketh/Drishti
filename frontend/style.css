@@ -127,3 +127,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .topbar { display: flex; }
   .examples { grid-template-columns: 1fr; }
 }
+
+
+
+.doc { cursor: pointer; }
+.doc:hover { background: rgba(255, 255, 255, 0.06); }
+.doc.active { background: rgba(255, 255, 255, 0.12); }
+.chip { white-space: nowrap; }
+
+.doc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc small { display: block; }

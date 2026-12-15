@@ -1,17 +1,42 @@
-/* ---------- config: edit these when you ingest new documents ---------- */
-
-const DOCS = [
-  { name: "Attention Is All You Need", note: "Research paper" },
-  { name: "DBMS notes", note: "Handwritten notes" },
-  { name: "WEF Future of Jobs 2027", note: "Report, 345 pages" },
-];
+/* ---------- config ---------- */
 
 const EXAMPLES = [
   { tag: "Report", q: "What share of employers are mitigating the risk of skill erosion?" },
   { tag: "Report", q: "Which skills are expected to grow in importance by 2032?" },
   { tag: "Paper", q: "What is multi-head attention?" },
-  { tag: "Handwritten notes", q: "What are the different types of SQL commands?" },
+  { tag: "Handwritten", q: "When is a conditional statement P→Q false?" },
 ];
+
+/* ---------- display names (UI only; filenames stay as they are) ---------- */
+
+const DOC_INFO = {
+  "COA_1.pdf": { title: "Computer Organization", part: "Assignment 1" },
+  "COA_2.pdf": { title: "Computer Organization", part: "Assignment 2" },
+  "DBMS_1.pdf": { title: "Database Systems", part: "Assignment 1" },
+  "DBMS_2.pdf": { title: "Database Systems", part: "Assignment 2" },
+  "DM_1.pdf": { title: "Discrete Mathematics", part: "Assignment 1" },
+  "IE_1.pdf": { title: "IE", part: "Assignment 1" },
+  "OS_1.pdf": { title: "Operating Systems", part: "Assignment 1" },
+  "OS_2.pdf": { title: "Operating Systems", part: "Assignment 2" },
+  "attention_is_all_you_need.pdf": { title: "Attention Is All You Need", part: "Research paper" },
+  "dbms_lab_notes.pdf": { title: "Database Systems", part: "Lab notes" },
+  "wef_future_of_jobs_2027.pdf": { title: "Future of Jobs Report 2027", part: "World Economic Forum" },
+};
+
+// Documents not listed above still get a cleaned-up name (my_file.pdf -> "My File").
+function docInfo(file) {
+  if (DOC_INFO[file]) return DOC_INFO[file];
+  const title = file
+    .replace(/\.pdf$/i, "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+  return { title, part: "Document" };
+}
+
+function docLabel(file) {
+  const d = docInfo(file);
+  return `${d.title} · ${d.part}`;
+}
 
 /* ---------- helpers ---------- */
 
@@ -71,16 +96,53 @@ const input = $("input");
 const sendBtn = $("sendBtn");
 const sidebar = $("sidebar");
 let busy = false;
+let activeDoc = null; // null = search all documents
+let loadedDocs = [];
 
 $("brandIcon").innerHTML = eyeIcon(22);
 $("menuBtn").innerHTML = menuIcon();
 sendBtn.innerHTML = sendIcon();
 
-DOCS.forEach((d) => {
-  const row = el("div", "doc", d.name);
-  row.appendChild(el("small", "", d.note));
-  $("docs").appendChild(row);
-});
+/* ---------- sidebar: documents come from /documents ---------- */
+
+function setScope(name) {
+  activeDoc = name;
+  input.placeholder = name ? `Ask about ${docLabel(name)}…` : "Ask about your documents…";
+  renderDocs(loadedDocs);
+  sidebar.classList.remove("open");
+  input.focus();
+}
+
+function renderDocs(docs) {
+  loadedDocs = docs;
+  const box = $("docs");
+  box.innerHTML = "";
+
+  const all = el("div", "doc" + (activeDoc === null ? " active" : ""), "All documents");
+  all.appendChild(el("small", "", `${docs.length} loaded`));
+  all.addEventListener("click", () => setScope(null));
+  box.appendChild(all);
+
+  docs.forEach((d) => {
+    const info = docInfo(d.name);
+    const row = el("div", "doc" + (activeDoc === d.name ? " active" : ""), info.title);
+    row.appendChild(el("small", "", info.part));
+    row.title = d.name;
+    row.addEventListener("click", () => setScope(activeDoc === d.name ? null : d.name));
+    box.appendChild(row);
+  });
+}
+
+async function loadDocs() {
+  try {
+    const res = await fetch("/documents");
+    if (!res.ok) throw new Error(res.statusText);
+    renderDocs(await res.json());
+  } catch (e) {
+    $("docs").innerHTML = "";
+    $("docs").appendChild(el("div", "doc", "Could not load documents"));
+  }
+}
 
 /* ---------- rendering ---------- */
 
@@ -95,7 +157,13 @@ function showWelcome() {
   logo.innerHTML = eyeIcon(44);
   box.appendChild(logo);
   box.appendChild(el("h1", "", "Ask your documents"));
-  box.appendChild(el("p", "", "Answers are grounded in the loaded documents and cite their pages."));
+  box.appendChild(
+    el(
+      "p",
+      "",
+      "Answers are grounded in your documents and cite the document and page. Click a document in the sidebar to search only that one.",
+    ),
+  );
 
   const grid = el("div", "examples");
   EXAMPLES.forEach((e) => {
@@ -132,10 +200,16 @@ function addAssistant(data) {
   md.innerHTML = renderMarkdown(data.answer);
   content.appendChild(md);
 
-  if (data.sources && data.sources.length > 0) {
+  // prefer citations (document + page); fall back to bare page numbers
+  const chipTexts =
+    data.citations && data.citations.length > 0
+      ? data.citations.map((c) => `${docLabel(c.doc)} · p. ${c.page}`)
+      : (data.sources || []).map((p) => "p. " + p);
+
+  if (chipTexts.length > 0) {
     const chips = el("div", "chips");
     chips.appendChild(el("span", "label", "Sources"));
-    data.sources.forEach((p) => chips.appendChild(el("span", "chip", "p. " + p)));
+    chipTexts.forEach((t) => chips.appendChild(el("span", "chip", t)));
     content.appendChild(chips);
   }
 
@@ -200,7 +274,7 @@ async function askQuestion(question) {
   const res = await fetch("/query", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, doc: activeDoc }),
   });
 
   if (!res.ok) {
@@ -223,7 +297,7 @@ async function send(question) {
   const welcome = column.querySelector(".welcome");
   if (welcome) welcome.remove();
 
-  addUser(question);
+  addUser(activeDoc ? `${question}\n\n(in ${docLabel(activeDoc)})` : question);
   showThinking();
   scrollToBottom();
 
@@ -257,6 +331,7 @@ function submit() {
   if (!q || busy) return;
   input.value = "";
   autosize();
+  updateSendState();
   send(q);
 }
 
@@ -274,7 +349,7 @@ input.addEventListener("keydown", (e) => {
 
 sendBtn.addEventListener("click", submit);
 
-/* ---------- sidebar ---------- */
+/* ---------- sidebar buttons ---------- */
 
 $("newChat").addEventListener("click", () => {
   column.innerHTML = "";
@@ -286,5 +361,6 @@ $("menuBtn").addEventListener("click", () => sidebar.classList.toggle("open"));
 
 /* ---------- start ---------- */
 
+loadDocs();
 showWelcome();
 input.focus();

@@ -6,16 +6,20 @@ llm = get_llm()
 SYSTEM_PROMPT = """You are Drishti, a document question-answering assistant.
 Answer the user's question using ONLY the provided context chunks below.
 If the context does not contain enough information to answer, say so clearly — do not guess or use outside knowledge.
-When you use information from a chunk, cite its page number in parentheses, e.g. (page 4).
+Each chunk is labeled with its document and page. When you use a chunk, cite it like (COA_1.pdf, page 4).
+Never mix up documents: pages with the same number in different documents are different content.
 Be concise and precise."""
 
 
+def _label(meta: dict) -> str:
+    doc = meta.get("source_doc", "?")
+    page = meta.get("page_number", "?")
+    return f"{doc}, page {page}"
+
+
 def build_context(chunks: list[dict]) -> str:
-    """Format retrieved chunks into a context block with page references."""
-    parts = []
-    for c in chunks:
-        page = c["metadata"].get("page_number", "?")
-        parts.append(f"[page {page}]\n{c['text']}")
+    """Format retrieved chunks into a context block labeled with document and page."""
+    parts = [f"[{_label(c['metadata'])}]\n{c['text']}" for c in chunks]
     return "\n\n---\n\n".join(parts)
 
 
@@ -25,20 +29,26 @@ def generate_answer(question: str, chunks: list[dict]) -> dict:
         return {
             "answer": "I couldn't find anything relevant in the document to answer that.",
             "sources": [],
+            "citations": [],
         }
-
-    context = build_context(chunks)
 
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": f"Context:\n\n{context}\n\nQuestion: {question}"},
+        {"role": "user", "content": f"Context:\n\n{build_context(chunks)}\n\nQuestion: {question}"},
     ]
-
     response = llm.invoke(messages)
 
-    sources = sorted(set(c["metadata"].get("page_number") for c in chunks))
+    # unique (doc, page) pairs, in retrieval-rank order
+    citations, seen = [], set()
+    for c in chunks:
+        m = c["metadata"]
+        key = (m.get("source_doc"), m.get("page_number"))
+        if key not in seen:
+            seen.add(key)
+            citations.append({"doc": key[0], "page": key[1]})
 
     return {
         "answer": response.content,
-        "sources": sources,
+        "sources": sorted({c["page"] for c in citations}),  # kept so the current frontend still works
+        "citations": citations,
     }

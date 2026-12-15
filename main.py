@@ -1,16 +1,16 @@
+import os
 import time
+
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
-
-from retrieval.retrieve import retrieve
 from generation.generate import generate_answer
-from logger import log_query
+from retrieval.retrieve import retrieve, collection
 
-app = FastAPI(title="Drishti", description="Document AI — OCR + RAG pipeline")
+app = FastAPI(title="Drishti")
 
 app.add_middleware(
     CORSMiddleware,
@@ -19,68 +19,75 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.mount("/static", StaticFiles(directory="frontend"), name="static")
+FRONTEND_DIR = "frontend"
+app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
+
+
+class QueryRequest(BaseModel):
+    question: str
+    doc: str | None = None  # optional: restrict the search to one document
+
+@app.middleware("http")
+async def no_cache(request, call_next):
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.get("/")
 def serve_frontend():
-    return FileResponse("frontend/index.html")
-
-    
-class QueryRequest(BaseModel):
-    question: str
+    return FileResponse(os.path.join(FRONTEND_DIR, "index.html"))
 
 
-class QueryResponse(BaseModel):
-    answer: str
-    sources: list[int]
-    retrieval_time: float
-    generation_time: float
+@app.get("/documents")
+def documents():
+    """List loaded documents with chunk counts, read from Chroma."""
+    metas = collection.get(include=["metadatas"])["metadatas"]
+    docs: dict[str, dict] = {}
+    for m in metas:
+        d = docs.setdefault(
+            m["source_doc"],
+            {"name": m["source_doc"], "type": m.get("doc_type"), "chunks": 0},
+        )
+        d["chunks"] += 1
+    return sorted(docs.values(), key=lambda d: d["name"])
 
 
-def call_with_retry(func, *args, max_retries=1, delay=2, **kwargs):
-    """Call func, retry once on failure, raise the last exception if still failing."""
-    last_exception = None
-    for attempt in range(max_retries + 1):
+@app.post("/query")
+def query(req: QueryRequest):
+    question = req.question.strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="Question is empty.")
+
+    # retrieval, with one retry
+    t0 = time.perf_counter()
+    chunks = None
+    for attempt in (1, 2):
         try:
-            return func(*args, **kwargs)
+            chunks = retrieve(question, doc=req.doc)
+            break
         except Exception as e:
-            last_exception = e
-            print(f"  ⚠ {func.__name__} failed (attempt {attempt + 1}): {e}")
-            if attempt < max_retries:
-                time.sleep(delay)
-    raise last_exception
+            print(f"  ⚠ retrieve failed (attempt {attempt}): {e}")
+            if attempt == 2:
+                raise HTTPException(
+                    status_code=502,
+                    detail=f"Retrieval failed after retry: {e}",
+                )
+    retrieval_s = time.perf_counter() - t0
 
-
-@app.get("/health")
-def health():
-    return {"status": "ok"}
-
-
-@app.post("/query", response_model=QueryResponse)
-def query(request: QueryRequest):
-    if not request.question.strip():
-        raise HTTPException(status_code=400, detail="Question cannot be empty")
-
+    # generation
+    t1 = time.perf_counter()
     try:
-        retrieval_start = time.time()
-        chunks = call_with_retry(retrieve, request.question)
-        retrieval_time = time.time() - retrieval_start
+        result = generate_answer(question, chunks)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Retrieval failed after retry: {e}")
+        raise HTTPException(status_code=502, detail=f"Generation failed: {e}")
+    generation_s = time.perf_counter() - t1
 
-    try:
-        generation_start = time.time()
-        result = call_with_retry(generate_answer, request.question, chunks)
-        generation_time = time.time() - generation_start
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Generation failed after retry: {e}")
-
-    log_query(request.question, retrieval_time, generation_time, result["sources"])
-
-    return QueryResponse(
-        answer=result["answer"],
-        sources=result["sources"],
-        retrieval_time=round(retrieval_time, 2),
-        generation_time=round(generation_time, 2),
-    )
+    return {
+        "answer": result["answer"],
+        "sources": result["sources"],
+        "citations": result["citations"],
+        "retrieval_time": round(retrieval_s, 2),
+        "generation_time": round(generation_s, 2),
+    }
