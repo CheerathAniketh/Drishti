@@ -32,7 +32,6 @@ Drishti/
 ├── ingest.py            # entrypoint: ingest a PDF (optional max_pages)
 ├── main.py              # FastAPI app: /query and the frontend
 ├── logger.py            # per-query log (question, timings, sources) -> logs/
-├── test.py              # ask questions from the terminal, no UI
 ├── requirements.txt
 ├── ingestion/
 │   ├── parse.py         # page images -> parse model -> markdown, cached per page
